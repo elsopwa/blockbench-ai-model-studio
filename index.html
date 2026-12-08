@@ -1,0 +1,1310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="Build a parametric cube model from a prompt, preview it in 3D, and export Minecraft geometry JSON plus a texture PNG." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%231f6b4a'/%3E%3Crect x='4' y='4' width='8' height='8' fill='%23f3efe7'/%3E%3C/svg%3E" />
+<title>Blockbench AI Model Studio</title>
+<style>
+  :root {
+    --bg: #f3efe7;
+    --card: #fffdf8;
+    --ink: #221e18;
+    --muted: #6b645a;
+    --line: #e4dcd0;
+    --accent: #1f6b4a;
+    --accent-ink: #ffffff;
+    --notice-bg: #fff6e4;
+    --notice-ink: #6a4b12;
+    --notice-line: #e6c98a;
+    --shadow: 0 10px 30px rgba(40, 32, 20, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    overflow-x: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap {
+    width: min(1080px, 100%);
+    margin: 0 auto;
+    padding: 24px 16px 48px;
+  }
+  header h1 {
+    margin: 0 0 6px;
+    font-size: clamp(1.55rem, 2.4vw, 2rem);
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+  header .pitch { margin: 0; color: var(--muted); max-width: 62ch; }
+  .notice {
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    background: var(--notice-bg);
+    color: var(--notice-ink);
+    border: 1px solid var(--notice-line);
+    border-radius: 10px;
+  }
+  .notice strong { font-weight: 750; }
+  .panel {
+    margin-top: 16px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 14px;
+  }
+  label.field { display: block; font-weight: 650; margin-bottom: 6px; }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 76px;
+    resize: vertical;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #fff;
+    font-size: 16px;
+  }
+  .hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+  .examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 10px;
+  }
+  .examples span { color: var(--muted); font-size: 13px; }
+  .examples button {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 999px;
+    padding: 6px 10px;
+    min-height: 36px;
+    max-width: 100%;
+  }
+  .examples button:hover { background: #faf7f2; }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+  }
+  .templates { display: flex; flex-wrap: wrap; gap: 8px; }
+  .templates label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    min-height: 40px;
+  }
+  .templates input { accent-color: var(--accent); }
+  button.primary, button.ghost {
+    min-height: 40px;
+    border-radius: 10px;
+    padding: 8px 14px;
+  }
+  button.primary { background: var(--accent); color: var(--accent-ink); border: 0; font-weight: 650; }
+  button.primary:hover { background: #18563b; }
+  button.ghost { background: #fff; border: 1px solid var(--line); }
+  button.ghost:hover { background: #faf7f2; }
+  .summary { margin: 12px 0 0; font-weight: 650; }
+  .method { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .studio {
+    margin-top: 16px;
+    display: grid;
+    gap: 16px;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.15fr);
+    grid-template-areas:
+      "prompt view"
+      "texture view";
+    align-items: stretch;
+  }
+  .studio .panel { margin-top: 0; }
+  .prompt { grid-area: prompt; }
+  .viewport-card {
+    grid-area: view;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .texture { grid-area: texture; align-self: start; }
+  .viewport {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 460px;
+    height: auto;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #16181e;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+  }
+  .viewport.dragging { cursor: grabbing; }
+  .viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .view-hint {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    color: #d5cec3;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .orbit-badge {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(12, 13, 16, 0.78);
+    color: #f6f1e8;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 13px;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .viewport.has-dragged .orbit-badge { display: none; }
+  .orbit-badge svg { width: 18px; height: 18px; flex: 0 0 auto; }
+  .view-error {
+    position: absolute;
+    inset: 16px;
+    color: #f2d48a;
+    display: none;
+  }
+  .texture h2, .viewport-card h2 { margin: 0 0 8px; font-size: 15px; }
+  .card-title {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .card-title span { color: var(--muted); font-size: 12px; }
+  .texture { position: relative; }
+  .atlas-source {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #atlas-view {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background-color: #efeae2;
+    background-image:
+      linear-gradient(45deg, #e4ddd2 25%, transparent 25%),
+      linear-gradient(-45deg, #e4ddd2 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #e4ddd2 75%),
+      linear-gradient(-45deg, transparent 75%, #e4ddd2 75%);
+    background-size: 12px 12px;
+    background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 10px; }
+  .swatch { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .swatch i {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.18);
+    display: block;
+  }
+  .fine { margin: 10px 0 0; color: var(--muted); font-size: 13px; max-width: 70ch; }
+  .summary { overflow-wrap: anywhere; }
+  @media (max-width: 800px) {
+    .wrap { padding: 16px 12px 40px; }
+    .studio {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "prompt"
+        "view"
+        "texture";
+    }
+    .viewport { flex: none; min-height: 0; height: 320px; }
+    button.ghost { flex: 1 1 180px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Blockbench AI Model Studio</h1>
+    <p class="pitch">Build a parametric cube model from a prompt and a template, preview it in 3D, and export a Minecraft geometry file plus a texture.</p>
+    <p class="notice" role="note"><strong>Local parametric build.</strong> Cubes are assembled in this browser from prompt keywords. This is not a Grok generation. The Grok API is not connected yet.</p>
+  </header>
+
+  <div class="studio">
+  <section class="panel prompt">
+    <label class="field" for="prompt">Prompt</label>
+    <textarea id="prompt" spellcheck="false">purple mini robot with hat</textarea>
+    <div class="examples" aria-label="Example prompts">
+      <span>Examples</span>
+      <button type="button" data-template="robot" data-prompt="purple mini robot with hat">Purple mini robot</button>
+      <button type="button" data-template="pet" data-prompt="橙色的胖猫，带翅膀">橙色的胖猫</button>
+      <button type="button" data-template="furniture" data-prompt="small chair">Small chair</button>
+      <button type="button" data-template="weapon" data-prompt="gold sword">Gold sword</button>
+    </div>
+    <p class="hint">Shape words: mini, fat, hat, wings, and 迷你, 胖, 帽, 翅膀. Colors work in English and Chinese, for example purple, orange, 橙色, 紫色.</p>
+    <div class="row">
+      <div class="templates" role="radiogroup" aria-label="Template">
+        <label><input type="radio" name="template" value="robot" checked /> Robot</label>
+        <label><input type="radio" name="template" value="pet" /> Pet</label>
+        <label><input type="radio" name="template" value="furniture" /> Furniture</label>
+        <label><input type="radio" name="template" value="weapon" /> Weapon</label>
+      </div>
+      <button class="primary" id="build" type="button">Build model</button>
+    </div>
+    <p class="summary" id="summary" aria-live="polite"></p>
+    <p class="method">This preview is a local keyword build, not a Grok generation.</p>
+  </section>
+
+    <section class="panel viewport-card">
+      <div class="card-title"><h2>3D preview</h2></div>
+      <div class="viewport" id="viewport">
+        <p class="view-error" id="view-error"></p>
+        <div class="orbit-badge" aria-hidden="true">
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 9a5.5 5.5 0 1 1-1.4-3.7" />
+            <path d="M14.6 3.2v3.1h-3.1" />
+          </svg>
+          Drag to rotate
+        </div>
+        <div class="view-hint">Drag to rotate. Double-click to reset.</div>
+      </div>
+    </section>
+    <section class="panel texture">
+      <div class="card-title">
+        <h2>UV texture</h2>
+        <span id="atlas-size">256×256</span>
+      </div>
+      <canvas id="atlas" class="atlas-source" width="256" height="256" aria-hidden="true"></canvas>
+      <canvas id="atlas-view" width="256" height="64" aria-label="Zoomed pixel texture preview"></canvas>
+      <p class="hint">Zoomed to the painted pixels. The downloaded PNG is the full atlas.</p>
+      <div class="swatches" id="swatches"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="row">
+      <button class="ghost" id="download-json" type="button">Download geometry JSON</button>
+      <button class="ghost" id="download-png" type="button">Download texture PNG</button>
+    </div>
+    <p class="fine">Export is Minecraft geometry JSON and a PNG texture only. Blockbench .bbmodel export is not available yet. In Blockbench, use File → Open on the JSON, then import the PNG in the Textures panel at the size shown above. Do not rescale the PNG.</p>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // Local parametric cube builder. The only network request is the Three.js script above.
+  var COLOR_ZH = [
+    ['橙色', '#e86f1a', 'orange'], ['橘色', '#e86f1a', 'orange'],
+    ['紫色', '#6d4aff', 'purple'], ['红色', '#d23b3b', 'red'],
+    ['蓝色', '#2f6fe4', 'blue'], ['绿色', '#2f9e57', 'green'],
+    ['黄色', '#e2b31c', 'yellow'], ['黑色', '#2a2d33', 'black'],
+    ['白色', '#f4f5f7', 'white'], ['粉色', '#e56aa5', 'pink'],
+    ['灰色', '#8b909a', 'gray'], ['棕色', '#8a5a32', 'brown'],
+    ['褐色', '#8a5a32', 'brown'], ['青色', '#1aa6b8', 'cyan'],
+    ['金色', '#d4a017', 'gold'], ['银色', '#c5c9d1', 'silver'],
+    ['橙', '#e86f1a', 'orange'], ['橘', '#e86f1a', 'orange'],
+    ['紫', '#6d4aff', 'purple'], ['红', '#d23b3b', 'red'],
+    ['蓝', '#2f6fe4', 'blue'], ['绿', '#2f9e57', 'green'],
+    ['黄', '#e2b31c', 'yellow'], ['黑', '#2a2d33', 'black'],
+    ['白', '#f4f5f7', 'white'], ['粉', '#e56aa5', 'pink'],
+    ['灰', '#8b909a', 'gray'], ['棕', '#8a5a32', 'brown'],
+    ['褐', '#8a5a32', 'brown'], ['青', '#1aa6b8', 'cyan'],
+    ['金', '#d4a017', 'gold'], ['银', '#c5c9d1', 'silver']
+  ];
+  var COLOR_EN = [
+    ['orange', '#e86f1a', 'orange'], ['purple', '#6d4aff', 'purple'],
+    ['violet', '#6d4aff', 'purple'], ['red', '#d23b3b', 'red'],
+    ['blue', '#2f6fe4', 'blue'], ['green', '#2f9e57', 'green'],
+    ['yellow', '#e2b31c', 'yellow'], ['black', '#2a2d33', 'black'],
+    ['white', '#f4f5f7', 'white'], ['pink', '#e56aa5', 'pink'],
+    ['grey', '#8b909a', 'gray'], ['gray', '#8b909a', 'gray'],
+    ['brown', '#8a5a32', 'brown'], ['cyan', '#1aa6b8', 'cyan'],
+    ['gold', '#d4a017', 'gold'], ['golden', '#d4a017', 'gold'],
+    ['silver', '#c5c9d1', 'silver']
+  ];
+  var DEFAULT_COLOR = {
+    robot: { name: 'purple', hex: '#6d4aff' },
+    pet: { name: 'sand', hex: '#d7a56a' },
+    furniture: { name: 'linen', hex: '#d9c4a4' },
+    weapon: { name: 'steel', hex: '#c5ccd6' }
+  };
+  var ROLE_LABEL = {
+    primary: 'Primary', accent: 'Accent', membrane: 'Wings', soft: 'Soft',
+    wood: 'Wood', metal: 'Blade', grip: 'Grip'
+  };
+
+  function hashString(text) {
+    var h = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function hexToRgb(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function rgbToHex(r, g, b) {
+    function c(v) {
+      return Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    }
+    return '#' + c(r) + c(g) + c(b);
+  }
+
+  function mix(a, b, t) {
+    var A = hexToRgb(a);
+    var B = hexToRgb(b);
+    return rgbToHex(
+      A[0] + (B[0] - A[0]) * t,
+      A[1] + (B[1] - A[1]) * t,
+      A[2] + (B[2] - A[2]) * t
+    );
+  }
+
+  function shade(hex, t) {
+    if (t >= 0) return mix(hex, '#ffffff', t);
+    return mix(hex, '#000000', -t);
+  }
+
+  function bestSubstring(hay, table) {
+    var best = null;
+    for (var i = 0; i < table.length; i++) {
+      var word = table[i][0];
+      var idx = hay.indexOf(word);
+      if (idx < 0) continue;
+      if (!best || idx < best.idx || (idx === best.idx && word.length > best.len)) {
+        best = { idx: idx, len: word.length, hex: table[i][1], name: table[i][2] };
+      }
+    }
+    return best;
+  }
+
+  function bestEnglish(lower) {
+    var best = null;
+    for (var i = 0; i < COLOR_EN.length; i++) {
+      var word = COLOR_EN[i][0];
+      var match = new RegExp('\\b' + word + '\\b').exec(lower);
+      if (!match) continue;
+      if (!best || match.index < best.idx || (match.index === best.idx && word.length > best.len)) {
+        best = { idx: match.index, len: word.length, hex: COLOR_EN[i][1], name: COLOR_EN[i][2] };
+      }
+    }
+    return best;
+  }
+
+  function findColor(raw, lower) {
+    var zh = bestSubstring(raw, COLOR_ZH);
+    var en = bestEnglish(lower);
+    if (zh && en) return zh.idx <= en.idx ? zh : en;
+    return zh || en;
+  }
+
+  function parsePrompt(prompt) {
+    var raw = String(prompt || '');
+    var lower = raw.toLowerCase();
+    var color = findColor(raw, lower);
+    return {
+      raw: raw,
+      mini: /\b(mini|tiny|small|little)\b/.test(lower) || /迷你|小号|小只|小型/.test(raw) || /(?<!大)小/.test(raw),
+      fat: /\b(fat|chubby|chonk|chunky|plump)\b/.test(lower) || /胖|肥/.test(raw),
+      hat: /\b(hat|cap|beanie)\b/.test(lower) || /帽子|帽/.test(raw),
+      wings: /\bwings?\b/.test(lower) || /翅膀|双翼|翼/.test(raw),
+      color: color ? { name: color.name, hex: color.hex } : null,
+      petKind: (/\b(dog|puppy)\b/.test(lower) || /狗|犬/.test(raw)) ? 'dog' : 'cat',
+      furnitureKind: (/床/.test(raw) || /\bbed\b/.test(lower)) ? 'bed'
+        : (/椅/.test(raw) || /\b(chair|stool)\b/.test(lower)) ? 'chair'
+        : (/桌/.test(raw) || /\b(table|desk)\b/.test(lower)) ? 'table'
+        : 'sofa',
+      weaponKind: (/斧/.test(raw) || /\baxe\b/.test(lower)) ? 'axe'
+        : (/弓/.test(raw) || /\bbow\b/.test(lower)) ? 'bow'
+        : (/矛/.test(raw) || /\bspear\b/.test(lower)) ? 'spear'
+        : 'sword'
+    };
+  }
+
+  function makePalette(hex) {
+    return {
+      primary: hex,
+      accent: shade(hex, -0.24),
+      membrane: shade(hex, 0.4),
+      soft: mix(hex, '#ffe1cf', 0.62),
+      wood: '#7a4e2d',
+      metal: mix(hex, '#d5dae3', 0.42),
+      grip: '#6a4632',
+      light: shade(hex, 0.32),
+      dark: shade(hex, -0.34)
+    };
+  }
+
+  function cube(name, x, y, z, w, h, d, role, decal) {
+    return {
+      name: name,
+      role: role || 'primary',
+      decal: decal || null,
+      origin: [Math.round(x), Math.round(y), Math.round(z)],
+      size: [Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), Math.max(1, Math.round(d))]
+    };
+  }
+
+  function placeHat(cubes, box, mini) {
+    var brimH = 2;
+    var topW = Math.max(2, box.w - 2);
+    var topD = Math.max(2, box.d - 2);
+    var topH = mini ? 3 : 4;
+    cubes.push(cube('hat', box.x - 1, box.y + box.h, box.z - 1, box.w + 2, brimH, box.d + 2, 'accent'));
+    cubes.push(cube(
+      'hat',
+      box.x + Math.floor((box.w - topW) / 2),
+      box.y + box.h + brimH,
+      box.z + Math.floor((box.d - topD) / 2),
+      topW, topH, topD, 'accent'
+    ));
+  }
+
+  function placeWings(cubes, box) {
+    var t = 2;
+    var wh = Math.max(4, Math.round(box.h * 1.15));
+    var wd = Math.max(4, Math.round(box.d * 0.9));
+    var lift = box.y + Math.round(box.h * 0.35);
+    var z = box.z + Math.round((box.d - wd) / 2);
+    cubes.push(cube('wing_left', box.x - t, lift, z, t, wh, wd, 'membrane'));
+    cubes.push(cube('wing_right', box.x + box.w, lift, z, t, wh, wd, 'membrane'));
+    var outerW = Math.max(4, Math.round(box.w * 0.7));
+    var outerH = Math.max(2, Math.round(wh * 0.28));
+    var od = Math.max(2, wd - 2);
+    cubes.push(cube('wing_left', box.x - t - outerW + 1, lift + wh - outerH, z + 1, outerW, outerH, od, 'membrane'));
+    cubes.push(cube('wing_right', box.x + box.w + t - 1, lift + wh - outerH, z + 1, outerW, outerH, od, 'membrane'));
+  }
+
+  function addLegs(cubes, x, z, w, d, t, h, role) {
+    var spots = [[x, z], [x + w - t, z], [x, z + d - t], [x + w - t, z + d - t]];
+    var names = ['leg_front_left', 'leg_front_right', 'leg_back_left', 'leg_back_right'];
+    for (var i = 0; i < spots.length; i++) {
+      cubes.push(cube(names[i], spots[i][0], 0, spots[i][1], t, h, t, role));
+    }
+  }
+
+  function buildRobot(p) {
+    var mini = p.mini;
+    var fat = p.fat;
+    var leg = mini ? [3, 7, 3] : [4, 12, 4];
+    var body = mini ? [6, 8, 4] : [8, 12, 4];
+    var arm = mini ? [3, 8, 3] : [4, 12, 4];
+    var head = mini ? [6, 6, 6] : [8, 8, 8];
+    if (fat) {
+      leg[0] += mini ? 1 : 2;
+      leg[2] += 1;
+      body[0] += mini ? 4 : 6;
+      body[1] += 1;
+      body[2] += mini ? 2 : 3;
+      arm[0] += 1;
+      arm[2] += 1;
+      head[0] += 2;
+      head[1] += 1;
+      head[2] += 2;
+    }
+    arm[1] = body[1];
+    var bodyX = -Math.floor(body[0] / 2);
+    var bodyZ = -Math.floor(body[2] / 2);
+    var bodyY = leg[1];
+    var cubes = [];
+    cubes.push(cube('leg_left', bodyX, 0, -Math.floor(leg[2] / 2), leg[0], leg[1], leg[2], 'primary'));
+    cubes.push(cube('leg_right', bodyX + body[0] - leg[0], 0, -Math.floor(leg[2] / 2), leg[0], leg[1], leg[2], 'primary'));
+    cubes.push(cube('body', bodyX, bodyY, bodyZ, body[0], body[1], body[2], 'primary', 'panel'));
+    cubes.push(cube('arm_left', bodyX - arm[0], bodyY, -Math.floor(arm[2] / 2), arm[0], arm[1], arm[2], 'primary'));
+    cubes.push(cube('arm_right', bodyX + body[0], bodyY, -Math.floor(arm[2] / 2), arm[0], arm[1], arm[2], 'primary'));
+    var headX = -Math.floor(head[0] / 2);
+    var headY = bodyY + body[1];
+    var headZ = -Math.floor(head[2] / 2);
+    cubes.push(cube('head', headX, headY, headZ, head[0], head[1], head[2], 'primary', 'visor'));
+    var headBox = { x: headX, y: headY, z: headZ, w: head[0], h: head[1], d: head[2] };
+    if (p.hat) placeHat(cubes, headBox, mini);
+    if (p.wings) placeWings(cubes, { x: bodyX, y: bodyY, z: bodyZ, w: body[0], h: body[1], d: body[2] });
+    return cubes;
+  }
+
+  function buildPet(p) {
+    var mini = p.mini;
+    var fat = p.fat;
+    var body = fat ? (mini ? [12, 7, 10] : [16, 9, 14]) : (mini ? [8, 5, 8] : [12, 7, 11]);
+    var leg = fat ? (mini ? [3, 4, 3] : [4, 5, 4]) : (mini ? [2, 4, 2] : [3, 5, 3]);
+    var head = fat ? (mini ? [8, 7, 7] : [10, 9, 9]) : (mini ? [6, 6, 6] : [8, 8, 8]);
+    var bodyX = -Math.floor(body[0] / 2);
+    var bodyZ = -Math.floor(body[2] / 2);
+    var bodyY = leg[1];
+    var cubes = [];
+    addLegs(cubes, bodyX, bodyZ, body[0], body[2], leg[0], leg[1], 'primary');
+    cubes.push(cube('body', bodyX, bodyY, bodyZ, body[0], body[1], body[2], 'primary'));
+    if (fat) {
+      var bw = Math.max(2, Math.round(body[0] * 0.55));
+      var bh = Math.max(2, Math.round(body[1] * 0.45));
+      var bd = Math.max(2, Math.round(body[2] * 0.35));
+      cubes.push(cube('belly', -Math.floor(bw / 2), bodyY, bodyZ - 1, bw, bh, bd, 'soft'));
+    }
+    var headX = -Math.floor(head[0] / 2);
+    var headY = bodyY + Math.max(0, body[1] - head[1] + 1);
+    var headZ = bodyZ - head[2] + 2;
+    cubes.push(cube('head', headX, headY, headZ, head[0], head[1], head[2], 'primary', 'eyes'));
+    var mzW = Math.max(2, Math.round(head[0] * 0.42));
+    var mzH = Math.max(2, Math.round(head[1] * 0.3));
+    cubes.push(cube('muzzle', -Math.floor(mzW / 2), headY + 1, headZ - 2, mzW, mzH, 2, 'soft', 'nose'));
+    var earW = Math.max(2, Math.round(head[0] * 0.28));
+    var earH = Math.max(3, Math.round(head[1] * (p.petKind === 'dog' ? 0.5 : 0.48)));
+    var earD = Math.max(2, Math.round(head[2] * 0.3));
+    if (p.petKind === 'dog') {
+      cubes.push(cube('ear_left', headX - earW, headY + head[1] - earH, headZ + 1, earW, earH, earD, 'accent'));
+      cubes.push(cube('ear_right', headX + head[0], headY + head[1] - earH, headZ + 1, earW, earH, earD, 'accent'));
+    } else {
+      cubes.push(cube('ear_left', headX + 1, headY + head[1], headZ + 1, earW, earH, 2, 'accent'));
+      cubes.push(cube('ear_right', headX + head[0] - earW - 1, headY + head[1], headZ + 1, earW, earH, 2, 'accent'));
+    }
+    var tailW = Math.max(2, Math.round(body[0] * 0.22));
+    var tailD = Math.max(4, Math.round(body[2] * 0.62));
+    var tailY = bodyY + Math.round(body[1] * 0.42);
+    var tailZ = bodyZ + body[2];
+    cubes.push(cube('tail', -Math.floor(tailW / 2), tailY, tailZ, tailW, tailW, tailD, 'primary'));
+    cubes.push(cube('tail', -Math.floor(tailW / 2), tailY + tailW - 1, tailZ + tailD - tailW, tailW, tailW + 2, tailW, 'accent'));
+    var headBox = { x: headX, y: headY, z: headZ, w: head[0], h: head[1], d: head[2] };
+    if (p.hat) placeHat(cubes, headBox, p.mini);
+    if (p.wings) placeWings(cubes, { x: bodyX, y: bodyY, z: bodyZ, w: body[0], h: body[1], d: body[2] });
+    return cubes;
+  }
+
+  function buildFurniture(p) {
+    var kind = p.furnitureKind;
+    var mini = p.mini;
+    var fat = p.fat;
+    var cubes = [];
+    if (kind === 'table') {
+      var topW = fat ? (mini ? 14 : 22) : (mini ? 10 : 16);
+      var topD = fat ? (mini ? 10 : 14) : (mini ? 7 : 10);
+      var legH = mini ? 5 : 8;
+      var x = -Math.floor(topW / 2);
+      var z = -Math.floor(topD / 2);
+      addLegs(cubes, x, z, topW, topD, 2, legH, 'wood');
+      cubes.push(cube('top', x, legH, z, topW, 2, topD, 'primary'));
+      if (p.hat) placeHat(cubes, { x: x + Math.floor(topW / 2) - 3, y: legH, z: z + 1, w: 6, h: 2, d: 6 }, mini);
+      if (p.wings) placeWings(cubes, { x: x, y: legH, z: z, w: topW, h: 2, d: topD });
+      return cubes;
+    }
+    if (kind === 'bed') {
+      var matW = fat ? (mini ? 14 : 22) : (mini ? 12 : 18);
+      var matD = fat ? (mini ? 12 : 18) : (mini ? 10 : 14);
+      var matH = mini ? 3 : 4;
+      var legH = 2;
+      var x = -Math.floor(matW / 2);
+      var z = -Math.floor(matD / 2);
+      addLegs(cubes, x, z, matW, matD, 2, legH, 'wood');
+      cubes.push(cube('mattress', x, legH, z, matW, matH, matD, 'primary'));
+      cubes.push(cube('headboard', x, legH + matH - 1, z, matW, mini ? 6 : 8, 2, 'accent'));
+      var pillowW = Math.max(4, Math.round(matW * 0.42));
+      cubes.push(cube('pillow', -Math.floor(pillowW / 2), legH + matH, z + 2, pillowW, 2, Math.max(3, Math.round(matD * 0.22)), 'soft'));
+      if (p.hat) placeHat(cubes, { x: -2, y: legH + matH, z: z + 2, w: 4, h: 2, d: 3 }, mini);
+      if (p.wings) placeWings(cubes, { x: x, y: legH, z: z, w: matW, h: matH, d: matD });
+      return cubes;
+    }
+    var seatW = fat ? (mini ? 12 : 20) : (mini ? 8 : kind === 'chair' ? 8 : 16);
+    var seatD = fat ? (mini ? 8 : 11) : (mini ? 6 : 8);
+    var seatH = mini ? 3 : 4;
+    var legH = mini ? 2 : 3;
+    var backH = mini ? 7 : (kind === 'chair' ? 12 : 10);
+    var x = -Math.floor(seatW / 2);
+    var z = -Math.floor(seatD / 2);
+    addLegs(cubes, x, z, seatW, seatD, 2, legH, 'wood');
+    cubes.push(cube('seat', x, legH, z, seatW, seatH, seatD, 'primary'));
+    var backY = legH + seatH;
+    var backZ = z + seatD - 2;
+    cubes.push(cube('back', x, backY, backZ, seatW, backH, 2, 'primary'));
+    if (kind === 'sofa') {
+      var armH = mini ? 5 : 6;
+      cubes.push(cube('arm_left', x - 2, legH, z, 2, armH, seatD, 'primary'));
+      cubes.push(cube('arm_right', x + seatW, legH, z, 2, armH, seatD, 'primary'));
+      var cushW = Math.max(2, Math.floor((seatW - 2) / 2));
+      var cushD = Math.max(2, seatD - 3);
+      cubes.push(cube('cushion', x + 1, backY, z, cushW, mini ? 1 : 2, cushD, 'soft'));
+      cubes.push(cube('cushion', x + seatW - cushW - 1, backY, z, cushW, mini ? 1 : 2, cushD, 'soft'));
+    } else {
+      var cw = Math.max(2, seatW - 2);
+      cubes.push(cube('cushion', x + 1, backY, z, cw, mini ? 1 : 2, Math.max(2, seatD - 3), 'soft'));
+    }
+    if (p.hat) placeHat(cubes, { x: x, y: backY, z: backZ, w: seatW, h: backH, d: 2 }, mini);
+    if (p.wings) placeWings(cubes, { x: x, y: legH, z: z, w: seatW, h: seatH + 2, d: seatD });
+    return cubes;
+  }
+
+  function centeredBox(name, y, w, h, d, role, decal) {
+    return cube(name, -Math.floor(w / 2), y, -Math.floor(d / 2), w, h, d, role, decal);
+  }
+
+  function buildWeapon(p) {
+    var kind = p.weaponKind;
+    var mini = p.mini;
+    var fat = p.fat;
+    var cubes = [];
+    if (kind === 'axe') {
+      var handleH = mini ? 12 : 18;
+      var handleT = fat ? 3 : 2;
+      cubes.push(centeredBox('handle', 0, handleT, handleH, handleT, 'grip'));
+      var headW = fat ? 8 : 6;
+      var headH = fat ? 7 : 5;
+      var headY = handleH - headH;
+      cubes.push(cube('axe_head', Math.floor(handleT / 2), headY, -Math.floor((fat ? 3 : 2) / 2), headW, headH, fat ? 3 : 2, 'metal'));
+      cubes.push(cube('axe_poll', -Math.floor(handleT / 2) - 2, headY + 1, -1, 2, headH - 2, 2, 'accent'));
+      if (p.hat) placeHat(cubes, { x: -2, y: handleH - 1, z: -2, w: 4, h: 1, d: 4 }, mini);
+      if (p.wings) placeWings(cubes, { x: -1, y: headY, z: -1, w: headW, h: headH, d: 2 });
+      return cubes;
+    }
+    if (kind === 'bow') {
+      var h = mini ? 14 : 22;
+      var t = fat ? 3 : 2;
+      var gripH = Math.max(4, Math.round(h * 0.24));
+      var gripY = Math.round((h - gripH) / 2);
+      cubes.push(cube('grip', -1, gripY, -1, t, gripH, t, 'grip'));
+      cubes.push(cube('string', -2, 1, 0, 1, h - 2, 1, 'accent'));
+      var limbH = Math.max(4, Math.round(h * 0.4));
+      cubes.push(cube('limb_upper', 1, h - limbH - 1, -1, t, limbH, t, 'wood'));
+      cubes.push(cube('limb_lower', 1, 1, -1, t, limbH, t, 'wood'));
+      cubes.push(cube('tip_upper', -1, h - 3, -1, 3, 2, t, 'wood'));
+      cubes.push(cube('tip_lower', -1, 0, -1, 3, 2, t, 'wood'));
+      if (p.hat) placeHat(cubes, { x: -2, y: gripY + gripH - 2, z: -2, w: 4, h: 2, d: 4 }, mini);
+      if (p.wings) placeWings(cubes, { x: -2, y: gripY, z: -1, w: 4, h: gripH, d: 2 });
+      return cubes;
+    }
+    var bladeW = fat ? 4 : 2;
+    var bladeD = fat ? 2 : 1;
+    var bladeH = kind === 'spear' ? (mini ? 18 : 28) : (mini ? 12 : 20);
+    var gripH = mini ? 4 : 6;
+    var guardW = kind === 'spear' ? bladeW + 2 : (fat ? 12 : 8);
+    var y = 0;
+    var pommel = centeredBox('pommel', y, fat ? 4 : 3, 2, fat ? 4 : 3, 'metal');
+    cubes.push(pommel);
+    y += 2;
+    cubes.push(centeredBox('grip', y, 2, gripH, 2, 'grip'));
+    y += gripH;
+    var guard = centeredBox('guard', y, guardW, 2, 2, 'accent');
+    cubes.push(guard);
+    y += 2;
+    cubes.push(centeredBox('blade', y, bladeW, bladeH, bladeD, 'metal', 'fuller'));
+    if (p.hat) {
+      placeHat(cubes, {
+        x: pommel.origin[0], y: pommel.origin[1], z: pommel.origin[2],
+        w: pommel.size[0], h: pommel.size[1], d: pommel.size[2]
+      }, mini);
+    }
+    if (p.wings) {
+      placeWings(cubes, {
+        x: guard.origin[0], y: guard.origin[1], z: guard.origin[2],
+        w: guard.size[0], h: guard.size[1], d: guard.size[2]
+      });
+    }
+    return cubes;
+  }
+
+  function kindLabel(template, traits) {
+    if (template === 'pet') return traits.petKind === 'dog' ? 'Dog' : 'Cat';
+    if (template === 'furniture') return traits.furnitureKind.charAt(0).toUpperCase() + traits.furnitureKind.slice(1);
+    if (template === 'weapon') return traits.weaponKind.charAt(0).toUpperCase() + traits.weaponKind.slice(1);
+    return 'Robot';
+  }
+
+  function summarize(template, traits, color, count) {
+    var bits = [kindLabel(template, traits), color.name];
+    if (traits.mini) bits.push('mini');
+    if (traits.fat) bits.push('fat');
+    if (traits.hat) bits.push('hat');
+    if (traits.wings) bits.push('wings');
+    bits.push(count + (count === 1 ? ' cube' : ' cubes'));
+    return bits.join(' · ');
+  }
+
+  function tryPack(cubes, texSize) {
+    var items = cubes.map(function (c) {
+      return { cube: c, w: 2 * (c.size[0] + c.size[2]), h: c.size[2] + c.size[1], u: 0, v: 0 };
+    });
+    items.sort(function (a, b) { return b.h - a.h || b.w - a.w; });
+    var x = 0;
+    var y = 0;
+    var rowH = 0;
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      if (item.w > texSize || item.h > texSize) return null;
+      if (x + item.w > texSize) {
+        y += rowH + 1;
+        x = 0;
+        rowH = 0;
+      }
+      if (y + item.h > texSize) return null;
+      item.u = x;
+      item.v = y;
+      x += item.w + 1;
+      rowH = Math.max(rowH, item.h);
+    }
+    items.forEach(function (item) {
+      var c = item.cube;
+      var w = c.size[0];
+      var h = c.size[1];
+      var d = c.size[2];
+      var u = item.u;
+      var v = item.v;
+      c.uv = [u, v];
+      c.faces = {
+        up: { u: u + d, v: v, w: w, h: d },
+        down: { u: u + d + w, v: v, w: w, h: d },
+        west: { u: u, v: v + d, w: d, h: h },
+        north: { u: u + d, v: v + d, w: w, h: h },
+        east: { u: u + d + w, v: v + d, w: d, h: h },
+        south: { u: u + d + w + d, v: v + d, w: w, h: h }
+      };
+    });
+    return texSize;
+  }
+
+  function packCubes(cubes) {
+    var sizes = [256, 512];
+    for (var i = 0; i < sizes.length; i++) {
+      var packed = tryPack(cubes, sizes[i]);
+      if (packed) return packed;
+    }
+    throw new Error('This model does not fit on a 512 texture. Shorten the prompt modifiers and build again.');
+  }
+
+  function buildModel(template, prompt) {
+    var traits = parsePrompt(prompt);
+    var color = traits.color || DEFAULT_COLOR[template] || DEFAULT_COLOR.robot;
+    var palette = makePalette(color.hex);
+    var cubes;
+    if (template === 'pet') cubes = buildPet(traits);
+    else if (template === 'furniture') cubes = buildFurniture(traits);
+    else if (template === 'weapon') cubes = buildWeapon(traits);
+    else cubes = buildRobot(traits);
+    cubes = cubes.filter(function (c) { return c.size[0] > 0 && c.size[1] > 0 && c.size[2] > 0; });
+    var texSize = packCubes(cubes);
+    assertAtlas({ cubes: cubes, texSize: texSize });
+    return {
+      template: template,
+      prompt: String(prompt || ''),
+      traits: traits,
+      color: color,
+      palette: palette,
+      cubes: cubes,
+      texSize: texSize,
+      summary: summarize(template, traits, color, cubes.length),
+      seed: hashString(String(prompt || '') + '|' + template)
+    };
+  }
+
+  function faceColor(palette, role, face) {
+    var base = palette[role] || palette.primary;
+    var shift = { up: 0.2, down: -0.26, north: 0.03, south: -0.1, east: -0.07, west: -0.05 }[face] || 0;
+    return shade(base, shift);
+  }
+
+  function paintDecal(ctx, rect, decal) {
+    var u = rect.u;
+    var v = rect.v;
+    var w = rect.w;
+    var h = rect.h;
+    if (decal === 'visor' && w >= 3 && h >= 3) {
+      var vh = Math.max(1, Math.floor(h * 0.18));
+      var vy = v + Math.floor(h * 0.4);
+      ctx.fillStyle = '#141820';
+      ctx.fillRect(u + 1, vy, w - 2, vh);
+      ctx.fillStyle = '#9ad7ff';
+      ctx.fillRect(u + 1, vy, Math.max(1, Math.floor((w - 2) * 0.35)), vh);
+      return;
+    }
+    if (decal === 'eyes' && w >= 4 && h >= 4) {
+      var eye = Math.max(1, Math.round(w / 5));
+      var ey = v + Math.floor(h * 0.32);
+      var x1 = u + Math.floor(w * 0.18);
+      var x2 = u + Math.floor(w * 0.58);
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(x1, ey, eye, eye);
+      ctx.fillRect(x2, ey, eye, eye);
+      if (eye >= 2) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x1, ey, 1, 1);
+        ctx.fillRect(x2, ey, 1, 1);
+      }
+      return;
+    }
+    if (decal === 'nose' && w >= 2 && h >= 2) {
+      ctx.fillStyle = '#3a2424';
+      ctx.fillRect(u + Math.floor((w - 1) / 2), v + Math.floor(h * 0.35), Math.max(1, Math.floor(w * 0.25)), Math.max(1, Math.floor(h * 0.35)));
+      return;
+    }
+    if (decal === 'panel' && w >= 4 && h >= 4) {
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fillRect(u + 1, v + 1, w - 2, Math.max(1, Math.floor(h * 0.42)));
+      return;
+    }
+    if (decal === 'fuller' && w >= 2 && h >= 4) {
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(u + Math.floor((w - 1) / 2), v + 1, 1, h - 2);
+    }
+  }
+
+  function paintAtlas(canvas, model) {
+    var size = model.texSize;
+    canvas.width = size;
+    canvas.height = size;
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = false;
+    var faces = ['up', 'down', 'west', 'north', 'east', 'south'];
+    model.usedW = 1;
+    model.usedH = 1;
+    model.cubes.forEach(function (c) {
+      ['up', 'down', 'west', 'north', 'east', 'south'].forEach(function (face) {
+        var rect = c.faces[face];
+        model.usedW = Math.max(model.usedW, rect.u + rect.w);
+        model.usedH = Math.max(model.usedH, rect.v + rect.h);
+      });
+    });
+    model.cubes.forEach(function (c, index) {
+      faces.forEach(function (face) {
+        var rect = c.faces[face];
+        var color = faceColor(model.palette, c.role, face);
+        ctx.fillStyle = color;
+        ctx.fillRect(rect.u, rect.v, rect.w, rect.h);
+        var seed = (model.seed + index * 97 + face.charCodeAt(0) * 13) >>> 0;
+        var dark = shade(color, -0.16);
+        var light = shade(color, 0.16);
+        var n = seed;
+        for (var py = 1; py < rect.h - 1; py++) {
+          for (var px = 1; px < rect.w - 1; px++) {
+            n = (Math.imul(n, 1103515245) + 12345) >>> 0;
+            var roll = n % 19;
+            if (roll === 0 || roll === 1) {
+              ctx.fillStyle = roll === 0 ? dark : light;
+              ctx.fillRect(rect.u + px, rect.v + py, 1, 1);
+            }
+          }
+        }
+        if (rect.w >= 3 && rect.h >= 3) {
+          ctx.fillStyle = shade(color, -0.38);
+          ctx.fillRect(rect.u, rect.v, rect.w, 1);
+          ctx.fillRect(rect.u, rect.v + rect.h - 1, rect.w, 1);
+          ctx.fillRect(rect.u, rect.v, 1, rect.h);
+          ctx.fillRect(rect.u + rect.w - 1, rect.v, 1, rect.h);
+        }
+        if (face === 'north') paintDecal(ctx, rect, c.decal);
+      });
+      var gapX = c.uv[0] + c.size[2] + c.size[0] * 2;
+      var gapW = c.size[2];
+      if (gapW > 0) {
+        ctx.fillStyle = faceColor(model.palette, c.role, 'down');
+        ctx.fillRect(gapX, c.uv[1], gapW, c.size[2]);
+      }
+    });
+  }
+
+  function assertAtlas(model) {
+    var rects = [];
+    model.cubes.forEach(function (cube) {
+      ['up', 'down', 'west', 'north', 'east', 'south'].forEach(function (face) {
+        var rect = cube.faces[face];
+        if (rect.w < 1 || rect.h < 1 || rect.u < 0 || rect.v < 0 || rect.u + rect.w > model.texSize || rect.v + rect.h > model.texSize) {
+          throw new Error('Texture coordinates fell outside the atlas.');
+        }
+        rects.push(rect);
+      });
+    });
+    for (var i = 0; i < rects.length; i++) {
+      for (var j = i + 1; j < rects.length; j++) {
+        var a = rects[i];
+        var b = rects[j];
+        var overlaps = a.u < b.u + b.w && b.u < a.u + a.w && a.v < b.v + b.h && b.v < a.v + a.h;
+        if (overlaps) throw new Error('Texture islands overlap, so the export was stopped.');
+      }
+    }
+  }
+
+  function faceExport(face, rect) {
+    if (face === 'up' || face === 'down') {
+      return {
+        uv: [rect.u + rect.w, rect.v + rect.h],
+        uv_size: [-rect.w, -rect.h]
+      };
+    }
+    return {
+      uv: [rect.u, rect.v],
+      uv_size: [rect.w, rect.h]
+    };
+  }
+
+  function geometryDocument(model) {
+    var min = [Infinity, Infinity, Infinity];
+    var max = [-Infinity, -Infinity, -Infinity];
+    var groups = new Map();
+    model.cubes.forEach(function (c) {
+      if (!groups.has(c.name)) groups.set(c.name, []);
+      groups.get(c.name).push({
+        origin: c.origin.slice(),
+        size: c.size.slice(),
+        uv: {
+          north: faceExport('north', c.faces.north),
+          east: faceExport('east', c.faces.east),
+          south: faceExport('south', c.faces.south),
+          west: faceExport('west', c.faces.west),
+          up: faceExport('up', c.faces.up),
+          down: faceExport('down', c.faces.down)
+        }
+      });
+      for (var i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i], c.origin[i]);
+        max[i] = Math.max(max[i], c.origin[i] + c.size[i]);
+      }
+    });
+    var bones = [];
+    groups.forEach(function (list, name) {
+      bones.push({ name: name, pivot: [0, 0, 0], cubes: list });
+    });
+    var spanX = max[0] - min[0];
+    var spanY = max[1] - min[1];
+    var spanZ = max[2] - min[2];
+    return {
+      format_version: '1.12.0',
+      'minecraft:geometry': [{
+        description: {
+          identifier: 'geometry.studio_' + model.template,
+          texture_width: model.texSize,
+          texture_height: model.texSize,
+          visible_bounds_width: Math.max(1, Math.ceil(Math.max(spanX, spanZ) / 16)),
+          visible_bounds_height: Math.max(1, Math.ceil(spanY / 16)),
+          visible_bounds_offset: [0, Math.round(((min[1] + max[1]) / 2) / 16 * 100) / 100, 0]
+        },
+        bones: bones
+      }]
+    };
+  }
+
+  function usedSwatches(model) {
+    var seen = [];
+    model.cubes.forEach(function (c) {
+      if (seen.indexOf(c.role) === -1) seen.push(c.role);
+    });
+    return seen.map(function (role) {
+      return { name: ROLE_LABEL[role] || role, hex: model.palette[role] || model.palette.primary };
+    });
+  }
+
+  var promptEl = document.getElementById('prompt');
+  var summaryEl = document.getElementById('summary');
+  var swatchesEl = document.getElementById('swatches');
+  var atlas = document.getElementById('atlas');
+  var atlasView = document.getElementById('atlas-view');
+  var atlasSizeEl = document.getElementById('atlas-size');
+  var viewport = document.getElementById('viewport');
+  var viewError = document.getElementById('view-error');
+  var current = null;
+  var pivot = null;
+  var modelRoot = null;
+  var grid = null;
+  var camera = null;
+  var renderer = null;
+  var texture = null;
+  var material = null;
+  var DEFAULT_ROT = { x: 0.22, y: 0.62 };
+
+  function selectedTemplate() {
+    var checked = document.querySelector('input[name="template"]:checked');
+    return checked ? checked.value : 'robot';
+  }
+
+  function downloadBlob(filename, blob) {
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function showViewError(message) {
+    viewError.style.display = 'block';
+    viewError.textContent = message;
+  }
+
+  function renderSwatches(model) {
+    swatchesEl.textContent = '';
+    usedSwatches(model).forEach(function (swatch) {
+      var item = document.createElement('span');
+      item.className = 'swatch';
+      var chip = document.createElement('i');
+      chip.style.background = swatch.hex;
+      chip.dataset.hex = swatch.hex;
+      item.appendChild(chip);
+      item.appendChild(document.createTextNode(swatch.name + ' ' + swatch.hex));
+      swatchesEl.appendChild(item);
+    });
+  }
+
+  function paintPreview(model) {
+    var scale = 4;
+    var w = model.usedW || model.texSize;
+    var h = model.usedH || model.texSize;
+    atlasView.width = w * scale;
+    atlasView.height = h * scale;
+    var ctx = atlasView.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, atlasView.width, atlasView.height);
+    ctx.drawImage(atlas, 0, 0, w, h, 0, 0, w * scale, h * scale);
+  }
+
+  function rebuildMeshes(model) {
+    while (modelRoot.children.length) {
+      var child = modelRoot.children.pop();
+      if (child.geometry) child.geometry.dispose();
+    }
+    if (!texture) {
+      texture = new THREE.CanvasTexture(atlas);
+      texture.magFilter = THREE.NearestFilter;
+      texture.minFilter = THREE.NearestFilter;
+      texture.generateMipmaps = false;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      material = new THREE.MeshLambertMaterial({ map: texture, alphaTest: 0.4 });
+    }
+    texture.needsUpdate = true;
+    var order = ['east', 'west', 'up', 'down', 'south', 'north'];
+    model.cubes.forEach(function (c) {
+      var geo = new THREE.BoxGeometry(c.size[0], c.size[1], c.size[2]);
+      var uv = geo.attributes.uv;
+      order.forEach(function (face, faceIndex) {
+        var rect = c.faces[face];
+        var u0 = (rect.u + 0.5) / model.texSize;
+        var u1 = (rect.u + rect.w - 0.5) / model.texSize;
+        var vTop = 1 - (rect.v + 0.5) / model.texSize;
+        var vBot = 1 - (rect.v + rect.h - 0.5) / model.texSize;
+        var base = faceIndex * 4;
+        uv.setXY(base, u0, vTop);
+        uv.setXY(base + 1, u1, vTop);
+        uv.setXY(base + 2, u0, vBot);
+        uv.setXY(base + 3, u1, vBot);
+      });
+      uv.needsUpdate = true;
+      var mesh = new THREE.Mesh(geo, material);
+      mesh.position.set(
+        c.origin[0] + c.size[0] / 2,
+        c.origin[1] + c.size[1] / 2,
+        c.origin[2] + c.size[2] / 2
+      );
+      modelRoot.add(mesh);
+    });
+    frameModel();
+  }
+
+  function frameModel() {
+    modelRoot.position.set(0, 0, 0);
+    var box = new THREE.Box3();
+    var empty = true;
+    modelRoot.children.forEach(function (child) {
+      if (!child.geometry) return;
+      child.geometry.computeBoundingBox();
+      var part = child.geometry.boundingBox.clone();
+      part.translate(child.position);
+      if (empty) {
+        box.copy(part);
+        empty = false;
+      } else {
+        box.union(part);
+      }
+    });
+    var center = box.getCenter(new THREE.Vector3());
+    var size = box.getSize(new THREE.Vector3());
+    modelRoot.position.set(-center.x, -center.y, -center.z);
+    var radius = 0.5 * Math.sqrt(size.x * size.x + size.y * size.y + size.z * size.z);
+    var fov = camera.fov * Math.PI / 180;
+    var dist = (radius * 1.5) / Math.sin(fov / 2);
+    camera.position.set(0, radius * 0.04, -dist);
+    camera.near = Math.max(0.1, dist / 100);
+    camera.far = dist * 20;
+    camera.updateProjectionMatrix();
+    camera.lookAt(0, 0, 0);
+    grid.position.y = -size.y / 2;
+  }
+
+  function publishRotation() {
+    viewport.dataset.rotX = pivot.rotation.x.toFixed(4);
+    viewport.dataset.rotY = pivot.rotation.y.toFixed(4);
+  }
+
+  function resetRotation() {
+    pivot.rotation.x = DEFAULT_ROT.x;
+    pivot.rotation.y = DEFAULT_ROT.y;
+    publishRotation();
+  }
+
+  function build() {
+    var template = selectedTemplate();
+    try {
+      current = buildModel(template, promptEl.value);
+    } catch (err) {
+      summaryEl.textContent = err.message || 'Could not build that model.';
+      return;
+    }
+    summaryEl.textContent = current.summary;
+    atlasSizeEl.textContent = current.texSize + '×' + current.texSize;
+    paintAtlas(atlas, current);
+    paintPreview(current);
+    renderSwatches(current);
+    if (renderer) rebuildMeshes(current);
+  }
+
+  function boot3d() {
+    if (!window.THREE) {
+      showViewError('3D preview did not load. Check that the Three.js CDN is reachable, then reload.');
+      return;
+    }
+    var probe = document.createElement('canvas');
+    if (!probe.getContext('webgl') && !probe.getContext('experimental-webgl')) {
+      showViewError('This browser has no WebGL, so the 3D preview cannot start. Texture export still works.');
+      return;
+    }
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x16181e, 1);
+    viewport.insertBefore(renderer.domElement, viewport.firstChild);
+    camera = new THREE.PerspectiveCamera(32, 1, 0.1, 2000);
+    var scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x16181e);
+    pivot = new THREE.Group();
+    modelRoot = new THREE.Group();
+    pivot.add(modelRoot);
+    scene.add(pivot);
+    grid = new THREE.GridHelper(80, 16, 0x3a3f4c, 0x2a2e38);
+    scene.add(grid);
+    scene.add(new THREE.HemisphereLight(0xfff8ef, 0x22262e, 0.85));
+    var key = new THREE.DirectionalLight(0xffffff, 1.15);
+    key.position.set(-6, 10, -8);
+    scene.add(key);
+    var rim = new THREE.DirectionalLight(0xd5e4ff, 0.4);
+    rim.position.set(8, 4, 6);
+    scene.add(rim);
+    resetRotation();
+
+    function resize() {
+      var w = viewport.clientWidth;
+      var h = viewport.clientHeight;
+      if (!w || !h) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    resize();
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(viewport);
+    else window.addEventListener('resize', resize);
+
+    var drag = null;
+    viewport.addEventListener('pointerdown', function (event) {
+      if (event.target.closest && event.target.closest('a, button')) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      viewport.classList.add('dragging');
+      viewport.classList.add('has-dragged');
+      viewport.setPointerCapture(event.pointerId);
+    });
+    viewport.addEventListener('pointermove', function (event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      var dx = event.clientX - drag.x;
+      var dy = event.clientY - drag.y;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      pivot.rotation.y += dx * 0.01;
+      pivot.rotation.x = Math.max(-1.15, Math.min(1.15, pivot.rotation.x + dy * 0.01));
+      publishRotation();
+    });
+    function endDrag(event) {
+      if (drag && event.pointerId === drag.id) {
+        drag = null;
+        viewport.classList.remove('dragging');
+      }
+    }
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointercancel', endDrag);
+    viewport.addEventListener('dblclick', resetRotation);
+
+    function tick() {
+      renderer.render(scene, camera);
+      requestAnimationFrame(tick);
+    }
+    tick();
+    if (current) rebuildMeshes(current);
+  }
+
+  document.querySelectorAll('.examples button').forEach(function (button) {
+    button.addEventListener('click', function () {
+      promptEl.value = button.getAttribute('data-prompt') || '';
+      var template = button.getAttribute('data-template');
+      var radio = document.querySelector('input[name="template"][value="' + template + '"]');
+      if (radio) radio.checked = true;
+      build();
+    });
+  });
+  document.getElementById('build').addEventListener('click', build);
+  document.querySelectorAll('input[name="template"]').forEach(function (input) {
+    input.addEventListener('change', build);
+  });
+  promptEl.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      build();
+    }
+  });
+  document.getElementById('download-json').addEventListener('click', function () {
+    if (!current) return;
+    var json = JSON.stringify(geometryDocument(current), null, 2);
+    downloadBlob('studio-' + current.template + '.geo.json', new Blob([json], { type: 'application/json' }));
+  });
+  document.getElementById('download-png').addEventListener('click', function () {
+    if (!current) return;
+    atlas.toBlob(function (blob) {
+      if (!blob) return;
+      downloadBlob('studio-' + current.template + '.png', blob);
+    });
+  });
+
+  window.__modelStudio = {
+    parsePrompt: parsePrompt,
+    buildModel: buildModel,
+    geometryDocument: geometryDocument
+  };
+
+  build();
+  boot3d();
+})();
+</script>
+</body>
+</html>
