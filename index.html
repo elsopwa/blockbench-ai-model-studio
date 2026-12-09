@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="description" content="Build a parametric cube model from a prompt, preview it in 3D, and export Minecraft geometry JSON plus a texture PNG." />
+<meta name="description" content="Build a cube model from a prompt. Use local keywords, or your own xAI key so Grok sets the parameters. Download Minecraft geometry JSON and a texture PNG." />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%231f6b4a'/%3E%3Crect x='4' y='4' width='8' height='8' fill='%23f3efe7'/%3E%3C/svg%3E" />
 <title>Blockbench AI Model Studio</title>
 <style>
@@ -232,6 +232,21 @@
   }
   .fine { margin: 10px 0 0; color: var(--muted); font-size: 13px; max-width: 70ch; }
   .summary { overflow-wrap: anywhere; }
+  .keybar { margin-top: 14px; }
+  .keyrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .keyrow input {
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #fff;
+  }
+  #api-key { flex: 1 1 240px; min-width: 0; }
+  #api-model { width: 8.5rem; }
+  .model-label { color: var(--muted); font-size: 13px; font-weight: 650; }
+  .notice.ok { background: #eef6f1; color: #1c4d36; border-color: #b7d7c6; }
+  .notice.bad { background: #fff1ee; color: #7a2e24; border-color: #f0c2b8; }
+  .keybar a { color: inherit; }
   @media (max-width: 800px) {
     .wrap { padding: 16px 12px 40px; }
     .studio {
@@ -243,6 +258,7 @@
     }
     .viewport { flex: none; min-height: 0; height: 320px; }
     button.ghost { flex: 1 1 180px; }
+    #api-model { width: 7.5rem; }
   }
 </style>
 </head>
@@ -250,8 +266,18 @@
 <div class="wrap">
   <header>
     <h1>Blockbench AI Model Studio</h1>
-    <p class="pitch">Build a parametric cube model from a prompt and a template, preview it in 3D, and export a Minecraft geometry file plus a texture.</p>
-    <p class="notice" role="note"><strong>Local parametric build.</strong> Cubes are assembled in this browser from prompt keywords. This is not a Grok generation. The Grok API is not connected yet.</p>
+    <p class="pitch">Build a cube model from a prompt and a template, turn it in 3D, and download a Minecraft geometry file plus a texture. Without a key, shape words build the cubes. With your own xAI key, Grok chooses the parameters.</p>
+    <p class="notice" id="notice" role="status"><strong>Local keyword build.</strong> Shape and color words in the prompt set the cubes. Paste an xAI API key to have Grok choose those parameters instead.</p>
+    <div class="keybar">
+      <label class="field" for="api-key">xAI API key</label>
+      <div class="keyrow">
+        <input id="api-key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste a key from console.x.ai" />
+        <label class="model-label" for="api-model">Model</label>
+        <input id="api-model" type="text" autocomplete="off" spellcheck="false" value="grok-4.7" />
+        <button class="ghost" id="clear-key" type="button">Clear key</button>
+      </div>
+      <p class="hint">Optional. The key stays in this browser tab and is sent only to api.x.ai when you build. Leave it empty for a local keyword build. <a href="https://console.x.ai/" target="_blank" rel="noopener noreferrer">Get a key</a>.</p>
+    </div>
   </header>
 
   <div class="studio">
@@ -265,7 +291,7 @@
       <button type="button" data-template="furniture" data-prompt="small chair">Small chair</button>
       <button type="button" data-template="weapon" data-prompt="gold sword">Gold sword</button>
     </div>
-    <p class="hint">Shape words: mini, fat, hat, wings, and 迷你, 胖, 帽, 翅膀. Colors work in English and Chinese, for example purple, orange, 橙色, 紫色.</p>
+    <p class="hint">Without a key, the builder reads mini, fat, hat, wings, and 迷你, 胖, 帽, 翅膀, plus colors such as purple, orange, 橙色, 紫色. With a key, Grok reads the whole prompt.</p>
     <div class="row">
       <div class="templates" role="radiogroup" aria-label="Template">
         <label><input type="radio" name="template" value="robot" checked /> Robot</label>
@@ -276,7 +302,7 @@
       <button class="primary" id="build" type="button">Build model</button>
     </div>
     <p class="summary" id="summary" aria-live="polite"></p>
-    <p class="method">This preview is a local keyword build, not a Grok generation.</p>
+    <p class="method" id="method">Local keyword build.</p>
   </section>
 
     <section class="panel viewport-card">
@@ -310,7 +336,7 @@
       <button class="ghost" id="download-json" type="button">Download geometry JSON</button>
       <button class="ghost" id="download-png" type="button">Download texture PNG</button>
     </div>
-    <p class="fine">Export is Minecraft geometry JSON and a PNG texture only. Blockbench .bbmodel export is not available yet. In Blockbench, use File → Open on the JSON, then import the PNG in the Textures panel at the size shown above. Do not rescale the PNG.</p>
+    <p class="fine">Export is Minecraft geometry JSON and a PNG texture. In Blockbench, use File → Open on the JSON, then import the PNG in the Textures panel at the size shown above. Do not rescale the PNG.</p>
   </section>
 </div>
 
@@ -798,9 +824,7 @@
     throw new Error('This model does not fit on a 512 texture. Shorten the prompt modifiers and build again.');
   }
 
-  function buildModel(template, prompt) {
-    var traits = parsePrompt(prompt);
-    var color = traits.color || DEFAULT_COLOR[template] || DEFAULT_COLOR.robot;
+  function finishModel(template, prompt, traits, color, source) {
     var palette = makePalette(color.hex);
     var cubes;
     if (template === 'pet') cubes = buildPet(traits);
@@ -819,7 +843,63 @@
       cubes: cubes,
       texSize: texSize,
       summary: summarize(template, traits, color, cubes.length),
-      seed: hashString(String(prompt || '') + '|' + template)
+      seed: hashString(String(prompt || '') + '|' + template + '|' + color.hex),
+      source: source && source.source ? source.source : 'local',
+      grokModel: source && source.model ? source.model : '',
+      label: source && source.label ? source.label : ''
+    };
+  }
+
+  function buildModel(template, prompt) {
+    var traits = parsePrompt(prompt);
+    var color = traits.color || DEFAULT_COLOR[template] || DEFAULT_COLOR.robot;
+    return finishModel(template, prompt, traits, color, { source: 'local' });
+  }
+
+  var PARAM_ENUM = {
+    template: { robot: 1, pet: 1, furniture: 1, weapon: 1 },
+    petKind: { cat: 1, dog: 1 },
+    furnitureKind: { sofa: 1, chair: 1, table: 1, bed: 1 },
+    weaponKind: { sword: 1, axe: 1, bow: 1, spear: 1 }
+  };
+
+  function normalizeParams(raw) {
+    if (!raw || typeof raw !== 'object') throw new Error('Grok did not return model parameters.');
+    var template = String(raw.template || '').toLowerCase();
+    if (!PARAM_ENUM.template[template]) throw new Error('Grok returned a template this page cannot build.');
+    var hex = String(raw.color || '').trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex)) throw new Error('Grok returned a color this page cannot use.');
+    function flag(value) { return value === true || value === 'true'; }
+    function pick(group, value, fallback) {
+      var name = String(value || '').toLowerCase();
+      return PARAM_ENUM[group][name] ? name : fallback;
+    }
+    var colorName = String(raw.colorName || 'custom').replace(/\s+/g, ' ').trim().slice(0, 32);
+    return {
+      template: template,
+      color: { name: colorName || 'custom', hex: hex.toLowerCase() },
+      mini: flag(raw.mini),
+      fat: flag(raw.fat),
+      hat: flag(raw.hat),
+      wings: flag(raw.wings),
+      petKind: pick('petKind', raw.petKind, 'cat'),
+      furnitureKind: pick('furnitureKind', raw.furnitureKind, 'sofa'),
+      weaponKind: pick('weaponKind', raw.weaponKind, 'sword'),
+      label: String(raw.label || '').replace(/\s+/g, ' ').trim().slice(0, 48)
+    };
+  }
+
+  function traitsFromParams(params, prompt) {
+    return {
+      raw: String(prompt || ''),
+      mini: params.mini,
+      fat: params.fat,
+      hat: params.hat,
+      wings: params.wings,
+      color: params.color,
+      petKind: params.petKind,
+      furnitureKind: params.furnitureKind,
+      weaponKind: params.weaponKind
     };
   }
 
@@ -1021,6 +1101,12 @@
 
   var promptEl = document.getElementById('prompt');
   var summaryEl = document.getElementById('summary');
+  var methodEl = document.getElementById('method');
+  var noticeEl = document.getElementById('notice');
+  var keyEl = document.getElementById('api-key');
+  var modelEl = document.getElementById('api-model');
+  var clearKeyEl = document.getElementById('clear-key');
+  var buildBtn = document.getElementById('build');
   var swatchesEl = document.getElementById('swatches');
   var atlas = document.getElementById('atlas');
   var atlasView = document.getElementById('atlas-view');
@@ -1028,6 +1114,12 @@
   var viewport = document.getElementById('viewport');
   var viewError = document.getElementById('view-error');
   var current = null;
+  var lastGrok = null;
+  var requestSeq = 0;
+  var KEY_STORAGE = 'blockbench-studio-xai-key';
+  var MODEL_STORAGE = 'blockbench-studio-xai-model';
+  var DEFAULT_GROK_MODEL = 'grok-4.7';
+  var XAI_URL = 'https://api.x.ai/v1/chat/completions';
   var pivot = null;
   var modelRoot = null;
   var grid = null;
@@ -1167,20 +1259,255 @@
     publishRotation();
   }
 
-  function build() {
-    var template = selectedTemplate();
+  var PARAM_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      template: { type: 'string', enum: ['robot', 'pet', 'furniture', 'weapon'] },
+      color: { type: 'string', pattern: '^#[0-9A-Fa-f]{6}$' },
+      colorName: { type: 'string', maxLength: 32 },
+      mini: { type: 'boolean' },
+      fat: { type: 'boolean' },
+      hat: { type: 'boolean' },
+      wings: { type: 'boolean' },
+      petKind: { type: 'string', enum: ['cat', 'dog'] },
+      furnitureKind: { type: 'string', enum: ['sofa', 'chair', 'table', 'bed'] },
+      weaponKind: { type: 'string', enum: ['sword', 'axe', 'bow', 'spear'] },
+      label: { type: 'string', maxLength: 48 }
+    },
+    required: ['template', 'color', 'colorName', 'mini', 'fat', 'hat', 'wings', 'petKind', 'furnitureKind', 'weaponKind', 'label']
+  };
+
+  function readKey() {
+    return (keyEl.value || '').replace(/^\s+|\s+$/g, '');
+  }
+
+  function readModelName() {
+    var name = (modelEl.value || '').replace(/^\s+|\s+$/g, '');
+    return name || DEFAULT_GROK_MODEL;
+  }
+
+  function persistSession() {
     try {
-      current = buildModel(template, promptEl.value);
-    } catch (err) {
-      summaryEl.textContent = err.message || 'Could not build that model.';
+      var key = readKey();
+      if (key) sessionStorage.setItem(KEY_STORAGE, key);
+      else sessionStorage.removeItem(KEY_STORAGE);
+      sessionStorage.setItem(MODEL_STORAGE, readModelName());
+    } catch (err) { /* private mode can block storage; the field still works */ }
+  }
+
+  function restoreSession() {
+    try {
+      var key = sessionStorage.getItem(KEY_STORAGE) || '';
+      var model = sessionStorage.getItem(MODEL_STORAGE) || DEFAULT_GROK_MODEL;
+      if (key) keyEl.value = key;
+      modelEl.value = model;
+    } catch (err) { /* keep the empty field */ }
+  }
+
+  function setNotice(kind, title, body) {
+    noticeEl.className = 'notice' + (kind ? ' ' + kind : '');
+    noticeEl.replaceChildren();
+    var strong = document.createElement('strong');
+    strong.textContent = title;
+    noticeEl.appendChild(strong);
+    noticeEl.appendChild(document.createTextNode(' ' + body));
+  }
+
+  function localNotice() {
+    if (readKey()) {
+      setNotice('', 'Key saved in this tab.', 'Press Build model to send this prompt to Grok. The key is not stored on this site.');
       return;
     }
-    summaryEl.textContent = current.summary;
-    atlasSizeEl.textContent = current.texSize + '×' + current.texSize;
+    setNotice('', 'Local keyword build.', 'Shape and color words in the prompt set the cubes. Paste an xAI API key to have Grok choose those parameters instead.');
+  }
+
+  function publicError(message, key) {
+    var text = String(message || 'Grok did not answer.');
+    if (key) text = text.split(key).join('[key]');
+    return text.slice(0, 280);
+  }
+
+  function setBusy(busy) {
+    buildBtn.disabled = busy;
+    buildBtn.textContent = busy ? 'Asking Grok…' : 'Build model';
+    keyEl.disabled = busy;
+    modelEl.disabled = busy;
+    clearKeyEl.disabled = busy;
+    document.querySelectorAll('input[name="template"], .examples button').forEach(function (el) {
+      el.disabled = busy;
+    });
+  }
+
+  function showModel(model) {
+    current = model;
+    summaryEl.textContent = model.summary;
+    atlasSizeEl.textContent = model.texSize + '×' + model.texSize;
     paintAtlas(atlas, current);
     paintPreview(current);
     renderSwatches(current);
     if (renderer) rebuildMeshes(current);
+  }
+
+  function applyLocal(prompt, template) {
+    try {
+      showModel(buildModel(template, prompt));
+      return true;
+    } catch (err) {
+      summaryEl.textContent = err.message || 'Could not build that model.';
+      return false;
+    }
+  }
+
+  function selectTemplate(name) {
+    var radio = document.querySelector('input[name="template"][value="' + name + '"]');
+    if (radio) radio.checked = true;
+  }
+
+  function grokMethod(params, model) {
+    var text = 'Parameters from Grok (' + model + ').';
+    if (params.label) text += ' ' + params.label + '.';
+    return text;
+  }
+
+  function messageText(message) {
+    if (!message) return '';
+    var content = message.content;
+    if (typeof content === 'string') return content;
+    if (!Array.isArray(content)) return '';
+    return content.map(function (part) {
+      if (typeof part === 'string') return part;
+      if (part && typeof part.text === 'string') return part.text;
+      return '';
+    }).join('');
+  }
+
+  function apiMessage(payload, status) {
+    if (!payload) return 'Grok returned HTTP ' + status + '.';
+    var err = payload.error;
+    if (typeof err === 'string' && err) return err;
+    if (err && typeof err.message === 'string' && err.message) return err.message;
+    if (typeof payload.message === 'string' && payload.message) return payload.message;
+    return 'Grok returned HTTP ' + status + '.';
+  }
+
+  function askGrok(key, model, template, prompt) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 60000);
+    var body = {
+      model: model,
+      stream: false,
+      messages: [
+        {
+          role: 'system',
+          content: 'You choose parameters for a cube-model studio. It can build only a robot, a pet (cat or dog), furniture (sofa, chair, table, or bed), or a weapon (sword, axe, bow, or spear). Keep the visitor\'s selected template unless the prompt clearly asks for a different object. mini means small. fat means wide. hat and wings are true only when the prompt asks for them. color is a #RRGGBB hex. colorName is a short color word. label is a short name for the result. Do not add parts the studio cannot build.'
+        },
+        {
+          role: 'user',
+          content: 'Selected template: ' + template + '\nPrompt:\n' + String(prompt || '').slice(0, 2000)
+        }
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'cube_parameters', strict: true, schema: PARAM_SCHEMA }
+      }
+    };
+    return fetch(XAI_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Authorization': 'Bearer ' + key,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    }).then(function (response) {
+      return response.json().catch(function () { return null; }).then(function (payload) {
+        if (!response.ok) throw new Error(apiMessage(payload, response.status));
+        var choice = payload && payload.choices && payload.choices[0] && payload.choices[0].message;
+        var text = messageText(choice);
+        if (!text) throw new Error('Grok returned no parameters.');
+        var parsed;
+        try { parsed = JSON.parse(text); }
+        catch (err) { throw new Error('Grok did not return JSON parameters.'); }
+        return normalizeParams(parsed);
+      });
+    }).catch(function (err) {
+      if (err && err.name === 'AbortError') throw new Error('Grok took too long to answer.');
+      if (err && err.name === 'TypeError') throw new Error('The browser could not reach api.x.ai.');
+      throw err;
+    }).finally(function () {
+      clearTimeout(timer);
+    });
+  }
+
+  function showGrokModel(prompt, params, model) {
+    selectTemplate(params.template);
+    var traits = traitsFromParams(params, prompt);
+    showModel(finishModel(params.template, prompt, traits, params.color, {
+      source: 'grok',
+      model: model,
+      label: params.label
+    }));
+    methodEl.textContent = grokMethod(params, model);
+  }
+
+  function build(options) {
+    options = options || {};
+    var prompt = promptEl.value;
+    var template = selectedTemplate();
+    if (!options.skipGrok && readKey()) {
+      if (buildBtn.disabled) return;
+      var seq = ++requestSeq;
+      var key = readKey();
+      var model = readModelName();
+      modelEl.value = model;
+      persistSession();
+      setBusy(true);
+      setNotice('', 'Asking Grok.', 'This prompt is going to api.x.ai with the key in this tab.');
+      methodEl.textContent = 'Waiting for Grok.';
+      askGrok(key, model, template, prompt).then(function (params) {
+        if (seq !== requestSeq) return;
+        lastGrok = { prompt: prompt, params: params, model: model };
+        showGrokModel(prompt, params, model);
+        setNotice('ok', 'Built with Grok.', 'These cubes use parameters from ' + model + ' for this prompt. The key stayed in this tab.');
+      }).catch(function (err) {
+        if (seq !== requestSeq) return;
+        var message = publicError(err && err.message, key);
+        applyLocal(prompt, selectedTemplate());
+        methodEl.textContent = 'Local keyword build. Grok did not return parameters.';
+        setNotice('bad', 'Grok did not build this.', message + ' This preview is the local keyword build.');
+      }).finally(function () {
+        if (seq === requestSeq) setBusy(false);
+      });
+      return;
+    }
+    if (options.reuseGrok && lastGrok && lastGrok.prompt === prompt) {
+      var reused = {
+        template: template,
+        color: lastGrok.params.color,
+        colorName: lastGrok.params.color.name,
+        mini: lastGrok.params.mini,
+        fat: lastGrok.params.fat,
+        hat: lastGrok.params.hat,
+        wings: lastGrok.params.wings,
+        petKind: lastGrok.params.petKind,
+        furnitureKind: lastGrok.params.furnitureKind,
+        weaponKind: lastGrok.params.weaponKind,
+        label: lastGrok.params.label
+      };
+      try {
+        showGrokModel(prompt, reused, lastGrok.model);
+        setNotice('ok', 'Using the last Grok parameters.', 'The template changed on this page. Press Build model to ask Grok again.');
+      } catch (err) {
+        summaryEl.textContent = err.message || 'Could not build that model.';
+      }
+      return;
+    }
+    applyLocal(prompt, template);
+    methodEl.textContent = readKey()
+      ? 'Local keyword build. Build model will ask Grok.'
+      : 'Local keyword build.';
+    localNotice();
   }
 
   function boot3d() {
@@ -1273,14 +1600,38 @@
       build();
     });
   });
-  document.getElementById('build').addEventListener('click', build);
+  buildBtn.addEventListener('click', function () { build(); });
   document.querySelectorAll('input[name="template"]').forEach(function (input) {
-    input.addEventListener('change', build);
+    input.addEventListener('change', function () {
+      build({ skipGrok: true, reuseGrok: true });
+    });
   });
   promptEl.addEventListener('keydown', function (event) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       build();
+    }
+  });
+  promptEl.addEventListener('input', function () {
+    if (current && current.source === 'grok' && promptEl.value !== current.prompt && readKey()) {
+      methodEl.textContent = 'Prompt changed. Press Build model to ask Grok again.';
+    }
+  });
+  keyEl.addEventListener('input', function () {
+    persistSession();
+    if (!readKey()) lastGrok = null;
+    if (!(current && current.source === 'grok' && readKey())) localNotice();
+  });
+  modelEl.addEventListener('change', persistSession);
+  clearKeyEl.addEventListener('click', function () {
+    keyEl.value = '';
+    lastGrok = null;
+    try { sessionStorage.removeItem(KEY_STORAGE); } catch (err) { /* already gone */ }
+    localNotice();
+    if (current && current.source === 'grok') {
+      methodEl.textContent = 'These cubes came from the last Grok call. The key is cleared, so the next build uses keywords.';
+    } else {
+      methodEl.textContent = 'Local keyword build.';
     }
   });
   document.getElementById('download-json').addEventListener('click', function () {
@@ -1299,10 +1650,12 @@
   window.__modelStudio = {
     parsePrompt: parsePrompt,
     buildModel: buildModel,
+    normalizeParams: normalizeParams,
     geometryDocument: geometryDocument
   };
 
-  build();
+  restoreSession();
+  build({ skipGrok: true });
   boot3d();
 })();
 </script>
