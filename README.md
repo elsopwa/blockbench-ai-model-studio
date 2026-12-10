@@ -2,7 +2,9 @@
 
 A prompt and a template become a cube model you can turn in the browser and download for Minecraft and Blockbench.
 
-`purple mini robot with hat` is the default: a small purple robot with a hat. With the pet template, `橙色的胖猫，带翅膀` is a chubby orange cat with wings. The same words always build the same cubes. The prompt stays on your machine.
+Without an API key, the page is a local keyword builder. `purple mini robot with hat` is a small purple robot with a hat. With the pet template, `橙色的胖猫，带翅膀` is a chubby orange cat with wings. The same words always build the same cubes, and the prompt stays on your machine.
+
+With your own xAI key, **Build model** sends the prompt to Grok. Grok returns color, size, hat, wings, and the kind of object. This page turns those parameters into the same cube models. The key is not in this repo.
 
 ## Screenshots
 
@@ -14,7 +16,7 @@ A prompt and a template become a cube model you can turn in the browser and down
 
 ## Run
 
-Open `index.html`. There is no install and no build. The 3D view loads [Three.js](https://threejs.org/) from jsDelivr the first time. Building the model does not send the prompt anywhere.
+Open `index.html`. There is no install and no build. The 3D view loads [Three.js](https://threejs.org/) from jsDelivr the first time.
 
 If the browser blocks a `file://` page:
 
@@ -22,7 +24,15 @@ If the browser blocks a `file://` page:
 python3 -m http.server 8080
 ```
 
-Open `http://localhost:8080`. Choose robot, pet, furniture, or weapon, or press an example. **Build model** runs again when you switch template or press Enter. Drag the preview to rotate it. Double-click to reset. Download the geometry JSON and the texture PNG. The texture on the page is zoomed; the PNG is the full atlas.
+Open `http://localhost:8080`. Choose robot, pet, furniture, or weapon, or press an example. **Build model** runs again when you press Enter. Changing the template rebuilds on the page and does not call Grok. Drag the preview to rotate it. Double-click to reset. Download the geometry JSON and the texture PNG. The texture on the page is zoomed; the PNG is the full atlas.
+
+## Your xAI key
+
+Paste a key from [console.x.ai](https://console.x.ai/) into **xAI API key**. The model name defaults to `grok-4.7`. **Build model** then calls `https://api.x.ai/v1/chat/completions` from the browser. xAI allows that cross-origin call, so this static page does not proxy the key.
+
+The key is kept in `sessionStorage` for this tab only. A refresh keeps it. Closing the tab drops it. **Clear key** removes it immediately. It is not written to `localStorage`, the URL, or this repository.
+
+If the key is missing, rejected, or the call fails, the page says so and shows the local keyword build instead. It does not invent a Grok result. Textures stay procedural. Grok Imagine is not used.
 
 ## Import
 
@@ -33,6 +43,8 @@ Downloads are `studio-<template>.geo.json` and `studio-<template>.png`. The JSON
 **Minecraft Bedrock.** The JSON is an entity geometry and the PNG is its texture. A resource pack still needs a client entity file that points at `geometry.studio_<template>`. This page does not write that file.
 
 ## Keywords
+
+These apply when the key field is empty.
 
 | | English | 中文 |
 | --- | --- | --- |
@@ -45,15 +57,11 @@ Colors: red 红, orange 橙/橘, yellow 黄, green 绿, cyan 青, blue 蓝, purp
 
 Pet is a cat unless the prompt says dog or 狗. Furniture is a sofa unless it says chair, table, or bed (椅, 桌, 床). Weapon is a sword unless it says axe, bow, or spear (斧, 弓, 矛). Other words are ignored, and the template still builds.
 
+With a key, Grok reads the whole prompt and picks the same kinds of parameters. The page still only builds those templates.
+
 ## Limits
 
-- **Local and parametric only.** The page never calls Grok. These models are not Grok generations. The name says "AI"; the banner on the page says the API is not connected.
+- **Grok runs only with your key.** An empty key is a local keyword build. A failed call is labeled as a local keyword build.
+- **The key stays in the tab.** This site has no backend. The browser sends the key only to `api.x.ai`.
 - **JSON and PNG only.** There is no `.bbmodel` download.
-- This is a keyword builder, not a general 3D generator.
-
-## Roadmap
-
-Not in this build:
-
-- Optional bring-your-own-key Grok. A key typed in the browser would turn a free-form prompt or reference image into model parameters, and Grok Imagine would suggest textures that stay on the UV atlas. The key would not be stored in the repo.
-- `.bbmodel` export.
+- This is a parametric cube builder. Grok chooses parameters for that builder. It does not generate a free-form mesh or a texture.
