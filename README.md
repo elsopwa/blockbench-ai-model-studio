@@ -1,4 +1,6 @@
 # Blockbench AI Model Studio
+**Live demo:** https://elsopwa.github.io/blockbench-ai-model-studio/
+
 
 A prompt and a template become a cube model you can turn in the browser and download for Minecraft and Blockbench.
 
